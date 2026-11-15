@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Acme Inc. Knowledge Graph</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/4.3.0/marked.min.js"></script>
+<style>
+:root{--bg:#0b0e14;--bg2:#11151d;--bg3:#171c26;--line:#232a37;--tx:#e6e9ef;--mut:#8b93a4;--acc:#7aa2ff;--red:#f87171;--yel:#fbbf24;--grn:#34d399}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:14px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button,input,textarea{font:inherit;color:inherit}
+header{display:flex;align-items:center;gap:14px;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--bg2);flex-wrap:wrap}
+header h1{font-size:15px;margin:0;font-weight:650;letter-spacing:.2px;white-space:nowrap}
+header h1 span{color:var(--mut);font-weight:450}
+.find{position:relative;flex:1;min-width:200px;max-width:380px;margin-left:auto}
+.find input{width:100%;background:var(--bg3);border:1px solid var(--line);border-radius:8px;padding:7px 10px 7px 30px;outline:none}
+.find input:focus{border-color:var(--acc)}
+.find svg{position:absolute;left:9px;top:9px;opacity:.6}
+.dd{position:absolute;top:100%;left:0;right:0;margin-top:4px;background:var(--bg3);border:1px solid var(--line);border-radius:8px;max-height:320px;overflow:auto;z-index:30;display:none;box-shadow:0 10px 30px #0008}
+.dd div{padding:7px 10px;cursor:pointer;display:flex;gap:8px;align-items:center}
+.dd div.on,.dd div:hover{background:#ffffff10}
+.dd small{color:var(--mut);margin-left:auto}
+.dot{width:9px;height:9px;border-radius:50%;flex:none;display:inline-block}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 460px;height:calc(100vh - 53px)}
+#graphPane{position:relative;overflow:hidden;border-right:1px solid var(--line)}
+#graph{width:100%;height:100%;display:block;cursor:grab}
+#graph:active{cursor:grabbing}
+.legend{position:absolute;top:10px;left:10px;right:10px;display:flex;flex-wrap:wrap;gap:6px;z-index:5;pointer-events:none}
+.chip{pointer-events:auto;display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:#151a24e6;border:1px solid var(--line);cursor:pointer;font-size:12px;user-select:none;transition:.15s}
+.chip:hover{border-color:#3a4456}
+.chip.off{opacity:.38}
+.chip.all{font-weight:600}
+.gtools{position:absolute;bottom:10px;right:10px;display:flex;gap:6px;z-index:5}
+.gtools button{background:#151a24e6;border:1px solid var(--line);border-radius:8px;padding:5px 10px;cursor:pointer;font-size:12px}
+.hint{position:absolute;bottom:12px;left:12px;color:var(--mut);font-size:11.5px;z-index:4;pointer-events:none}
+#tip{position:absolute;pointer-events:none;background:#0f131bf2;border:1px solid var(--line);border-radius:8px;padding:7px 10px;font-size:12px;display:none;z-index:20;max-width:260px}
+#tip b{display:block;font-size:12.5px}
+#tip span{color:var(--mut)}
+line.ln{stroke:#8b93a4;stroke-opacity:.09;stroke-width:1}
+line.ln.hl{stroke:#c7d2fe;stroke-opacity:.75;stroke-width:1.4}
+line.ln.dim{stroke-opacity:.025}
+line.ln.lit{stroke:#fde68a;stroke-opacity:.6;stroke-width:1.6}
+.node circle{stroke:#0b0e14;stroke-width:1.5;transition:opacity .2s}
+.node text{fill:#cfd5e1;font-size:10.5px;text-anchor:middle;pointer-events:none;paint-order:stroke;stroke:#0b0e14;stroke-width:3px;opacity:0;transition:opacity .2s}
+.node.hub text{opacity:.95;font-weight:600;font-size:11.5px}
+.node.hov text,.node.sel text,.node.lit text,.node.nb text{opacity:1}
+.node.dim circle{opacity:.12}.node.dim text{opacity:0}
+.node.sel circle{stroke:#fff;stroke-width:3}
+.node.lit circle{stroke:#fde68a;stroke-width:3;filter:url(#glow);animation:pulse 1.6s ease-in-out infinite}
+.node.hidden,line.hidden{display:none}
+@keyframes pulse{50%{stroke-width:6}}
+aside{display:flex;flex-direction:column;min-height:0;background:var(--bg2)}
+.tabs{display:flex;border-bottom:1px solid var(--line);flex:none}
+.tabs button{flex:1;background:none;border:0;padding:11px 6px;cursor:pointer;color:var(--mut);border-bottom:2px solid transparent;font-weight:550}
+.tabs button.on{color:var(--tx);border-color:var(--acc)}
+.tab{display:none;flex:1;min-height:0;overflow:auto}
+.tab.on{display:flex;flex-direction:column}
+/* Ask */
+#ask{padding:0}
+#chat{flex:1;overflow:auto;padding:14px 14px 6px}
+.intro{color:var(--mut);font-size:13px;margin:2px 0 10px}
+.sugg{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.sugg button{background:var(--bg3);border:1px solid var(--line);border-radius:999px;padding:5px 11px;font-size:12px;cursor:pointer;text-align:left}
+.sugg button:hover{border-color:var(--acc)}
+.sugg button:disabled{opacity:.4;cursor:default}
+.msg{margin:10px 0}
+.msg.u{display:flex;justify-content:flex-end}
+.msg.u div{background:#2a3550;border-radius:12px 12px 2px 12px;padding:8px 12px;max-width:88%}
+.msg.a .body{background:var(--bg3);border:1px solid var(--line);border-radius:12px 12px 12px 2px;padding:10px 13px}
+.msg.a .body.wait{color:var(--mut)}
+.status{color:var(--mut);font-size:12px;margin-top:6px;display:flex;align-items:center;gap:6px}
+.spin{width:10px;height:10px;border:2px solid #fde68a55;border-top-color:#fde68a;border-radius:50%;animation:sp .8s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.trace{margin-top:7px;font-size:12px}
+.trace .lab{color:var(--mut);margin-right:4px}
+.trace .tc{display:inline-flex;align-items:center;gap:5px;margin:3px 4px 0 0;padding:2px 8px;border-radius:999px;background:#fde68a14;border:1px solid #fde68a33;cursor:pointer}
+.trace .tc i{font-style:normal;color:#fde68a;font-size:10.5px}
+.trace .tc.s{background:#ffffff08;border-color:var(--line);cursor:default;color:var(--mut)}
+.composer{flex:none;border-top:1px solid var(--line);padding:10px;display:flex;gap:8px;background:var(--bg2)}
+.composer textarea{flex:1;resize:none;background:var(--bg3);border:1px solid var(--line);border-radius:8px;padding:8px 10px;height:40px;max-height:120px;outline:none}
+.composer textarea:focus{border-color:var(--acc)}
+.composer button{background:var(--acc);color:#0b0e14;border:0;border-radius:8px;padding:0 14px;font-weight:650;cursor:pointer}
+.composer button:disabled{opacity:.4;cursor:default}
+.composer button.stop{background:#334}
+.notice{margin:8px 0 12px;padding:10px 12px;border-radius:8px;border:1px solid #fbbf2455;background:#fbbf240f;font-size:13px}
+/* Markdown */
+.md{font-size:13.5px;line-height:1.55;word-wrap:break-word}
+.md h1{font-size:19px;margin:0 0 8px}.md h2{font-size:14.5px;margin:18px 0 6px;color:#c9d3ff}.md h3{font-size:13.5px}
+.md p{margin:6px 0}.md ul,.md ol{margin:6px 0;padding-left:20px}.md li{margin:2px 0}
+.md table{border-collapse:collapse;width:100%;margin:8px 0;font-size:12.5px;display:block;overflow-x:auto}
+.md th,.md td{border:1px solid var(--line);padding:5px 8px;text-align:left;vertical-align:top}
+.md th{background:#ffffff08;font-weight:600}
+.md blockquote{margin:8px 0;padding:6px 12px;border-left:3px solid var(--acc);background:#7aa2ff0d;color:#cfd6e4;border-radius:0 6px 6px 0}
+.md blockquote.warn{border-color:var(--red);background:#f871710f}
+.md code{background:#ffffff10;padding:1px 5px;border-radius:4px}
+.md input[type=checkbox]{margin-right:6px}
+.md li:has(input){list-style:none;margin-left:-18px}
+a.wl{color:#9db8ff;text-decoration:none;border-bottom:1px dotted #9db8ff88;cursor:pointer}
+a.wl:hover{color:#fff;border-bottom-style:solid}
+a.wl.missing{color:var(--red)}
+/* Note */
+#note{padding:16px}
+.empty{color:var(--mut);padding:30px 6px;text-align:center}
+.fm{display:flex;flex-wrap:wrap;gap:5px;margin:4px 0 10px}
+.fm span{font-size:11.5px;padding:2px 8px;border-radius:999px;background:#ffffff0b;border:1px solid var(--line);color:#c5ccda}
+.fm span b{color:var(--mut);font-weight:500;margin-right:4px}
+.pill{font-size:11px;padding:1px 8px;border-radius:999px;font-weight:600;white-space:nowrap}
+.p-red{background:#f8717122;color:#fca5a5}.p-yel{background:#fbbf2422;color:#fcd34d}.p-grn{background:#34d39922;color:#6ee7b7}.p-blu{background:#60a5fa22;color:#93c5fd}.p-gry{background:#ffffff14;color:#c3c9d4}
+.nmeta{display:flex;gap:10px;align-items:center;color:var(--mut);font-size:12px;margin-bottom:6px;flex-wrap:wrap}
+.nmeta button{background:var(--bg3);border:1px solid var(--line);border-radius:6px;padding:3px 9px;cursor:pointer;font-size:12px}
+/* Insights */
+#ins{padding:14px}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}
+.card{background:var(--bg3);border:1px solid var(--line);border-radius:10px;padding:9px 11px}
+.card .v{font-size:20px;font-weight:700}.card .k{color:var(--mut);font-size:11.5px}
+.sec{margin:16px 0 6px;font-size:13px;font-weight:650;color:#c9d3ff}
+.sec small{color:var(--mut);font-weight:400;margin-left:6px}
+.row{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:7px;cursor:pointer}
+.row:hover{background:#ffffff08}
+.row .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .mt{color:var(--mut);font-size:12px;white-space:nowrap}
+.bar{height:6px;border-radius:3px;background:var(--acc);opacity:.8}
+.barw{width:90px;flex:none;background:#ffffff0a;border-radius:3px}
+@media (max-width:900px){
+ .layout{display:block;height:auto}
+ #graphPane{height:58vh;border-right:0;border-bottom:1px solid var(--line)}
+ aside{min-height:70vh}
+ .tab{overflow:visible}
+ #chat{overflow:visible}
+ .cards{grid-template-columns:repeat(2,1fr)}
+ .find{max-width:none;order:3;flex-basis:100%}
+ .hint{display:none}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>Acme Inc. Knowledge Graph <span id="hstats"></span></h1>
+  <div class="find">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <input id="q" placeholder="Find a note" autocomplete="off" aria-label="Find a note">
+    <div class="dd" id="dd"></div>
+  </div>
+</header>
+<div class="layout">
+  <section id="graphPane">
+    <div class="legend" id="legend"></div>
+    <svg id="graph"><defs><filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs></svg>
+    <div id="tip"></div>
+    <div class="hint">Drag nodes, scroll to zoom, click to open a note</div>
+    <div class="gtools"><button id="clearLit">Clear trace</button><button id="reset">Reset view</button></div>
+  </section>
+  <aside>
+    <div class="tabs" role="tablist">
+      <button data-tab="ask" class="on">Ask the graph</button>
+      <button data-tab="note">Note</button>
+      <button data-tab="ins">Insights</button>
+    </div>
+    <div class="tab on" id="ask">
+      <div id="chat">
+        <p class="intro">Ask a question about Acme. Claude reads notes with graph tools, and every note it opens lights up on the graph.</p>
+        <div id="askNotice"></div>
+        <div class="sugg" id="sugg"></div>
+      </div>
+      <div class="composer">
+        <textarea id="inp" placeholder="Connecting to Claude..." disabled></textarea>
+        <button id="send" disabled>Ask</button>
+      </div>
+    </div>
+    <div class="tab" id="note"><div class="empty">Click any node or [[link]] to open a note here.</div></div>
+    <div class="tab" id="ins"></div>
+  </aside>
+</div>
+<script type="application/json" id="vault">__DATA__</script>
+<script>
+(function(){
+"use strict";
+const VAULT = JSON.parse(document.getElementById("vault").textContent);
+const DEPTS = ["Executive","Sales","Marketing","Engineering","Product","Finance","HR","Operations"];
+const COL = {Executive:"#f5c542",Sales:"#34d399",Marketing:"#fb923c",Engineering:"#60a5fa",Product:"#c084fc",Finance:"#22d3ee",HR:"#f472b6",Operations:"#a3e635"};
+const byId = new Map(VAULT.map(f => [f.t, f]));
+const lower = new Map(VAULT.map(f => [f.t.toLowerCase(), f.t]));
+const esc = s => String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+const fmtUSD = v => "$" + (v >= 1e6 ? (v/1e6).toFixed(2).replace(/\.?0+$/,"") + "M" : Math.round(v/1e3) + "K");
+
+/* ---------- graph model ---------- */
+const adj = new Map(VAULT.map(f => [f.t, new Set()]));
+const edgeKey = new Set(), links = [];
+VAULT.forEach(f => f.out.forEach(o => {
+  if (!byId.has(o) || o === f.t) return;
+  const k = f.t < o ? f.t + "\u0001" + o : o + "\u0001" + f.t;
+  adj.get(f.t).add(o); adj.get(o).add(f.t);
+  if (!edgeKey.has(k)) { edgeKey.add(k); links.push({source: f.t, target: o}); }
+}));
+const nodes = VAULT.map(f => ({id: f.t, dept: f.fm.department, type: f.fm.type, deg: adj.get(f.t).size}));
+const nodeById = new Map(nodes.map(n => [n.id, n]));
+const degSorted = nodes.slice().sort((a,b) => b.deg - a.deg);
+const hubCut = degSorted[13].deg;
+nodes.forEach(n => { n.r = 4 + Math.sqrt(n.deg) * 1.8; n.hub = n.type === "hub" || n.type === "department" || n.deg >= hubCut; });
+const totalWiki = VAULT.reduce((s,f) => s + (f.md.match(/\[\[[^\]]+\]\]/g) || []).length, 0);
+document.getElementById("hstats").textContent = ` ${nodes.length} notes, ${links.length} links`;
+
+/* ---------- graph view ---------- */
+const svg = d3.select("#graph"), pane = document.getElementById("graphPane");
+const g = svg.append("g");
+let W = pane.clientWidth, H = pane.clientHeight;
+const zoom = d3.zoom().scaleExtent([0.15, 6]).on("zoom", e => g.attr("transform", e.transform));
+svg.call(zoom).on("dblclick.zoom", null);
+const anchor = d => { const i = DEPTS.indexOf(d), a = i / DEPTS.length * Math.PI * 2 - Math.PI/2, R = Math.min(W, H) * 0.3; return [W/2 + Math.cos(a)*R, H/2 + Math.sin(a)*R]; };
+const sim = d3.forceSimulation(nodes)
+  .force("link", d3.forceLink(links).id(d => d.id).distance(60).strength(0.04))
+  .force("charge", d3.forceManyBody().strength(-170))
+  .force("collide", d3.forceCollide(d => d.r + 4))
+  .force("x", d3.forceX(d => anchor(d.dept)[0]).strength(0.07))
+  .force("y", d3.forceY(d => anchor(d.dept)[1]).strength(0.07));
+const linkSel = g.append("g").selectAll("line").data(links).join("line").attr("class","ln");
+const nodeSel = g.append("g").selectAll("g").data(nodes).join("g").attr("class", d => "node" + (d.hub ? " hub" : ""))
+  .call(d3.drag().on("start",(e,d)=>{ if(!e.active) sim.alphaTarget(.25).restart(); d.fx=d.x; d.fy=d.y; })
+                 .on("drag",(e,d)=>{ d.fx=e.x; d.fy=e.y; })
+                 .on("end",(e,d)=>{ if(!e.active) sim.alphaTarget(0); d.fx=null; d.fy=null; }));
+nodeSel.append("circle").attr("r", d => d.r).attr("fill", d => COL[d.dept] || "#888");
+nodeSel.append("text").attr("dy", d => -d.r - 4).text(d => d.id.length > 34 ? d.id.slice(0,32) + "..." : d.id);
+sim.on("tick", () => {
+  linkSel.attr("x1", d => d.source.x).attr("y1", d => d.source.y).attr("x2", d => d.target.x).attr("y2", d => d.target.y);
+  nodeSel.attr("transform", d => `translate(${d.x},${d.y})`);
+});
+const tip = document.getElementById("tip");
+nodeSel.on("mouseenter", (e, d) => {
+  const nb = adj.get(d.id);
+  nodeSel.classed("dim", n => n.id !== d.id && !nb.has(n.id)).classed("nb", n => nb.has(n.id)).classed("hov", n => n.id === d.id);
+  linkSel.classed("hl", l => l.source.id === d.id || l.target.id === d.id).classed("dim", l => l.source.id !== d.id && l.target.id !== d.id);
+  const f = byId.get(d.id);
+  tip.innerHTML = `<b>${esc(d.id)}</b><span>${esc(f.fm.type)} . ${esc(d.dept)} . ${d.deg} links</span>`;
+  tip.style.display = "block";
+}).on("mousemove", e => {
+  const r = pane.getBoundingClientRect();
+  tip.style.left = Math.min(e.clientX - r.left + 14, r.width - 270) + "px"; tip.style.top = (e.clientY - r.top + 14) + "px";
+}).on("mouseleave", () => {
+  nodeSel.classed("dim", false).classed("nb", false).classed("hov", false);
+  linkSel.classed("hl", false).classed("dim", false); tip.style.display = "none";
+}).on("click", (e, d) => { openNote(d.id); });
+
+function focusNode(id, scale) {
+  const d = nodeById.get(id); if (!d || d.x == null) return;
+  svg.transition().duration(650).call(zoom.transform, d3.zoomIdentity.translate(W/2, H/2).scale(scale || 1.7).translate(-d.x, -d.y));
+}
+function fitView(dur) {
+  const vis = nodes.filter(n => n.x != null && (active.size === 0 || active.has(n.dept)));
+  if (!vis.length) return;
+  const top = (document.getElementById("legend").offsetHeight || 0) + 18, bot = 46;
+  const x0 = d3.min(vis, n => n.x - n.r), x1 = d3.max(vis, n => n.x + n.r), y0 = d3.min(vis, n => n.y - n.r - 14), y1 = d3.max(vis, n => n.y + n.r);
+  const k = Math.min(2.5, 0.94 * Math.min(W / (x1 - x0), (H - top - bot) / (y1 - y0)));
+  const t = d3.zoomIdentity.translate(W / 2 - k * (x0 + x1) / 2, top + (H - top - bot) / 2 - k * (y0 + y1) / 2).scale(k);
+  svg.transition().duration(dur == null ? 600 : dur).call(zoom.transform, t);
+}
+document.getElementById("reset").onclick = () => fitView();
+window.addEventListener("resize", () => {
+  W = pane.clientWidth; H = pane.clientHeight;
+  sim.force("x").x(d => anchor(d.dept)[0]); sim.force("y").y(d => anchor(d.dept)[1]); sim.alpha(.3).restart();
+});
+function select(id) { nodeSel.classed("sel", n => n.id === id); }
+
+/* lit trace */
+const lit = new Set();
+function lightNode(id) {
+  if (!nodeById.has(id)) return; lit.add(id);
+  nodeSel.classed("lit", n => lit.has(n.id));
+  linkSel.classed("lit", l => lit.has(l.source.id) && lit.has(l.target.id));
+}
+function clearLit() { lit.clear(); nodeSel.classed("lit", false); linkSel.classed("lit", false); }
+document.getElementById("clearLit").onclick = clearLit;
+
+/* legend filter */
+const active = new Set();
+const legend = document.getElementById("legend");
+legend.innerHTML = `<span class="chip all" data-d="">All</span>` + DEPTS.map(d => `<span class="chip" data-d="${d}"><i class="dot" style="background:${COL[d]}"></i>${d} <small style="opacity:.6">${nodes.filter(n=>n.dept===d).length}</small></span>`).join("");
+legend.onclick = e => {
+  const c = e.target.closest(".chip"); if (!c) return;
+  const d = c.dataset.d;
+  if (!d) active.clear(); else active.has(d) ? active.delete(d) : active.add(d);
+  legend.querySelectorAll(".chip[data-d]").forEach(ch => { const k = ch.dataset.d; ch.classList.toggle("off", k ? (active.size > 0 && !active.has(k)) : active.size > 0); });
+  const vis = n => active.size === 0 || active.has(n.dept);
+  nodeSel.classed("hidden", n => !vis(n));
+  linkSel.classed("hidden", l => !vis(l.source) || !vis(l.target));
+  fitView();
+};
+
+/* find a note */
+const qi = document.getElementById("q"), dd = document.getElementById("dd");
+let ddItems = [], ddOn = 0;
+function renderDD() {
+  const v = qi.value.trim().toLowerCase();
+  if (!v) { dd.style.display = "none"; return; }
+  ddItems = VAULT.filter(f => f.t.toLowerCase().includes(v) || (f.fm.tags||[]).some(t => String(t).includes(v))).slice(0, 12);
+  ddOn = 0;
+  dd.innerHTML = ddItems.length ? ddItems.map((f,i) => `<div data-i="${i}" class="${i===0?"on":""}"><i class="dot" style="background:${COL[f.fm.department]}"></i>${esc(f.t)}<small>${esc(f.fm.type)}</small></div>`).join("") : `<div style="color:var(--mut)">No matching notes</div>`;
+  dd.style.display = "block";
+}
+function pickDD(i) { const f = ddItems[i]; if (!f) return; dd.style.display = "none"; qi.value = ""; qi.blur(); openNote(f.t); focusNode(f.t); }
+qi.addEventListener("input", renderDD);
+qi.addEventListener("keydown", e => {
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); ddOn = Math.max(0, Math.min(ddItems.length-1, ddOn + (e.key==="ArrowDown"?1:-1))); dd.querySelectorAll("div").forEach((x,i)=>x.classList.toggle("on", i===ddOn)); }
+  else if (e.key === "Enter") pickDD(ddOn);
+  else if (e.key === "Escape") { dd.style.display = "none"; }
+});
+dd.addEventListener("mousedown", e => { const r = e.target.closest("[data-i]"); if (r) { e.preventDefault(); pickDD(+r.dataset.i); } });
+qi.addEventListener("blur", () => setTimeout(() => dd.style.display = "none", 150));
+
+/* ---------- markdown ---------- */
+if (window.marked) marked.setOptions({gfm: true, breaks: false, mangle: false, headerIds: false});
+function renderMD(src) {
+  let s = String(src).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  s = s.replace(/\[\[([^\]|#]+)(?:\|([^\]]+))?\]\]/g, (m, t, a) => {
+    const real = byId.has(t) ? t : lower.get(t.toLowerCase().trim());
+    return `<a class="wl${real ? "" : " missing"}" data-t="${esc(real || t)}">${esc(a || t)}</a>`;
+  });
+  let html = window.marked ? marked.parse(s) : "<p>" + s.replace(/\n\n/g, "</p><p>").replace(/\n/g, "<br>") + "</p>";
+  html = html.replace(/<blockquote>\s*<p>\[!warning\]\s*/g, '<blockquote class="warn"><p><b>Warning:</b> ');
+  return html;
+}
+document.addEventListener("click", e => {
+  const a = e.target.closest("a.wl"); if (!a) return;
+  e.preventDefault(); const t = a.dataset.t; if (byId.has(t)) { openNote(t); focusNode(t); }
+});
+
+/* ---------- tabs ---------- */
+const tabs = document.querySelectorAll(".tabs button");
+function showTab(id) { tabs.forEach(b => b.classList.toggle("on", b.dataset.tab === id)); document.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t.id === id)); }
+tabs.forEach(b => b.onclick = () => showTab(b.dataset.tab));
+
+/* ---------- note tab ---------- */
+function pillFor(v) {
+  const s = String(v).toLowerCase();
+  const c = /red|at-risk|overloaded|missed|blocked/.test(s) ? "p-red" : /yellow|proposed|paused/.test(s) ? (s==="paused"?"p-gry":"p-yel") : /green|on-track|accepted|done/.test(s) ? "p-grn" : /in-progress|held|active/.test(s) ? "p-blu" : "p-gry";
+  return `<span class="pill ${c}">${esc(v)}</span>`;
+}
+function openNote(id) {
+  const f = byId.get(id); if (!f) return;
+  const el = document.getElementById("note");
+  const fm = Object.entries(f.fm).filter(([k]) => k !== "title").map(([k, v]) =>
+    k === "status" || k === "health" ? `<span><b>${k}</b>${pillFor(v)}</span>` :
+    `<span><b>${esc(k)}</b>${esc(Array.isArray(v) ? v.join(", ") : (k === "value_usd" ? fmtUSD(v) : v))}</span>`).join("");
+  const inbound = [...adj.get(id)].filter(o => byId.get(o).out.includes(id)).length;
+  el.innerHTML = `<div class="nmeta"><span>${esc(f.f)}</span><span>${f.out.length} out, ${inbound} in</span><button id="showG">Show in graph</button></div><div class="fm">${fm}</div><div class="md">${renderMD(f.md)}</div>`;
+  el.scrollTop = 0;
+  document.getElementById("showG").onclick = () => focusNode(id);
+  select(id); showTab("note");
+}
+
+/* ---------- insights (graph math) ---------- */
+const sectionLinks = (md, head) => { const m = md.match(new RegExp("## " + head + "\\n([\\s\\S]*?)(?=\\n## |\\n> \\[!|$)")); return m ? [...new Set((m[1].match(/\[\[([^\]]+)\]\]/g) || []).map(x => x.slice(2, -2)))] : []; };
+const sectionCount = (md, head) => { const m = md.match(new RegExp("## " + head + "\\n([\\s\\S]*?)(?=\\n## |$)")); return m ? (m[1].match(/^- /gm) || []).length : 0; };
+const ofType = t => VAULT.filter(f => f.fm.type === t);
+const people = ofType("person").map(f => {
+  const projs = sectionLinks(f.md, "Projects").filter(x => byId.get(x)?.fm.type === "project");
+  const meets = [...adj.get(f.t)].filter(x => byId.get(x).fm.type === "meeting").length;
+  return {t: f.t, n: projs.length, projs, meets, deg: adj.get(f.t).size, dept: f.fm.department};
+}).sort((a, b) => b.n - a.n || b.deg - a.deg);
+const projects = ofType("project");
+const risky = projects.filter(p => ["at-risk", "paused"].includes(p.fm.status)).map(p => ({t: p.t, s: p.fm.status, owner: p.fm.owner, deg: adj.get(p.t).size, adrs: [...adj.get(p.t)].filter(x => byId.get(x).fm.type === "decision").length, blockers: sectionCount(p.md, "Blockers")})).sort((a, b) => a.s.localeCompare(b.s) || b.deg - a.deg);
+const accounts = VAULT.filter(f => f.fm.health).map(f => ({t: f.t, h: f.fm.health, v: f.fm.value_usd, kind: f.fm.type, projs: [...adj.get(f.t)].filter(x => byId.get(x).fm.type === "project").length}));
+const nonGreen = accounts.filter(a => a.h !== "Green").sort((a, b) => (a.h === "Red" ? 0 : 1) - (b.h === "Red" ? 0 : 1) || b.v - a.v);
+const pairs = new Map();
+DEPTS.forEach((a, i) => DEPTS.slice(i + 1).forEach(b => pairs.set(a < b ? a + " / " + b : b + " / " + a, 0)));
+links.forEach(l => { const a = nodeById.get(typeof l.source === "object" ? l.source.id : l.source).dept, b = nodeById.get(typeof l.target === "object" ? l.target.id : l.target).dept; if (a !== b) { const k = a < b ? a + " / " + b : b + " / " + a; pairs.set(k, (pairs.get(k) || 0) + 1); } });
+const pairList = [...pairs.entries()].sort((a, b) => b[1] - a[1]);
+const avgDeg = (2 * links.length / nodes.length), density = 2 * links.length / (nodes.length * (nodes.length - 1));
+const crossShare = pairList.reduce((s, p) => s + p[1], 0) / links.length;
+function bar(v, max, col) { return `<div class="barw"><div class="bar" style="width:${Math.max(4, v / max * 100)}%;${col ? "background:" + col : ""}"></div></div>`; }
+function renderInsights() {
+  const atRiskARR = accounts.filter(a => a.kind === "client" && a.h !== "Green").reduce((s, a) => s + a.v, 0);
+  const cards = [[nodes.length, "Notes"], [links.length, "Unique links"], [totalWiki.toLocaleString(), "Wikilinks"], [avgDeg.toFixed(1), "Avg links per note"], [(crossShare * 100).toFixed(0) + "%", "Links crossing depts"], [(density * 100).toFixed(1) + "%", "Graph density"],
+    [projects.filter(p => p.fm.status === "at-risk").length, "At-risk projects"], [projects.filter(p => p.fm.status === "paused").length, "Paused projects"], [fmtUSD(atRiskARR), "Non-green client ARR"]];
+  const maxP = people[0].n, maxD = degSorted[0].deg, maxPair = pairList[0][1];
+  const row = (t, mid, meta) => `<div class="row" data-open="${esc(t)}"><i class="dot" style="background:${COL[byId.get(t).fm.department]}"></i><span class="nm">${esc(t)}</span>${mid || ""}<span class="mt">${meta || ""}</span></div>`;
+  document.getElementById("ins").innerHTML =
+    `<div class="cards">${cards.map(c => `<div class="card"><div class="v">${c[0]}</div><div class="k">${c[1]}</div></div>`).join("")}</div>` +
+    `<div class="sec">Most overloaded people<small>project assignments from each person's Projects table</small></div>` +
+    people.slice(0, 8).map(p => row(p.t, bar(p.n, maxP, p.n >= 5 ? "var(--red)" : ""), `${p.n} projects . ${p.meets} mtgs`)).join("") +
+    `<div class="sec">At-risk and paused projects<small>${risky.length}</small></div>` +
+    risky.map(p => row(p.t, pillFor(p.s), `${p.blockers} blockers . ${p.adrs} ADRs`)).join("") +
+    `<div class="sec">Non-green accounts<small>clients and vendors</small></div>` +
+    nonGreen.map(a => row(a.t, pillFor(a.h), `${a.kind === "vendor" ? "spend" : "ARR"} ${fmtUSD(a.v)} . ${a.projs} projects`)).join("") +
+    `<div class="sec">Top hub files<small>by degree</small></div>` +
+    degSorted.slice(0, 10).map(n => row(n.id, bar(n.deg, maxD), n.deg + " links")).join("") +
+    `<div class="sec">Strongest cross-department links<small>edges between notes of two departments</small></div>` +
+    pairList.slice(0, 8).map(([k, v]) => `<div class="row" style="cursor:default"><span class="nm">${k.split(" / ").map(d => `<i class="dot" style="background:${COL[d]}"></i> ${d}`).join(" &nbsp;+&nbsp; ")}</span>${bar(v, maxPair)}<span class="mt">${v}</span></div>`).join("") +
+    `<div class="sec">Weakest cross-department links</div>` +
+    pairList.slice(-5).reverse().map(([k, v]) => `<div class="row" style="cursor:default"><span class="nm">${k.split(" / ").map(d => `<i class="dot" style="background:${COL[d]}"></i> ${d}`).join(" &nbsp;+&nbsp; ")}</span>${bar(v, maxPair, "#8b93a4")}<span class="mt">${v}</span></div>`).join("");
+}
+renderInsights();
+document.getElementById("ins").addEventListener("click", e => { const r = e.target.closest("[data-open]"); if (r) { openNote(r.dataset.open); focusNode(r.dataset.open); } });
+
+/* ---------- Ask the graph ---------- */
+const SUGG = [
+  "What is blocking our at-risk projects right now?",
+  "Who is the biggest bottleneck across projects, and what does it cost us?",
+  "Which customers are at risk of churning, and why?",
+  "How does the Silvercrest chip delay affect revenue?",
+  "Trace ADR-005 to everything it impacts.",
+  "Build a reading list for a new platform engineer.",
+  "What did leadership decide or propose in the last month?",
+  "Which departments are the least connected, and where should we add links?"
+];
+const INDEX = VAULT.map(f => `- [[${f.t}]] | ${f.fm.type} | ${f.fm.department} | ${f.fm.status}${f.fm.health ? " | health " + f.fm.health : ""} | ${f.s}`).join("\n");
+const SYS = `You are "Ask the graph", the assistant for the Acme Inc. knowledge vault, a set of ${nodes.length} linked markdown notes about a fictional B2B SaaS and industrial IoT company (about 400 staff, offices in Austin HQ, London, Singapore). Today is 2026-11-15.
+
+How to work:
+- Ground every answer in the vault. Use search_notes to find notes, get_note to read a note in full, and get_links to follow its links and backlinks. Read the notes you rely on before you answer (usually 3 to 8). Never invent facts.
+- Cite notes inline with their exact title in double brackets, for example [[Project Phoenix]]. Only use titles from the index.
+- Lead with the direct answer, then short bullets or a compact table. Keep it under about 250 words unless asked for more. Money in USD.
+- Never use em dashes or en dashes; use commas, colons or parentheses.
+- If the vault does not contain the answer, say so plainly.
+
+Graph stats: ${nodes.length} notes, ${links.length} unique links, average ${avgDeg.toFixed(1)} links per note.
+Cross-department link counts (department pair: edges): ${pairList.map(([k, v]) => k + ": " + v).join("; ")}.
+Project assignments per person (from Projects tables): ${people.map(p => p.t + " " + p.n).join(", ")}.
+
+Index of every note (title | type | department | status | summary):
+${INDEX}`;
+
+const chat = document.getElementById("chat"), inp = document.getElementById("inp"), send = document.getElementById("send"), notice = document.getElementById("askNotice"), sugg = document.getElementById("sugg");
+sugg.innerHTML = SUGG.map(s => `<button disabled>${esc(s)}</button>`).join("");
+let sample = null, busy = false, ctrl = null;
+const history = [];
+function resolveTitle(t) { if (!t) return null; t = String(t).replace(/^\[\[|\]\]$/g, "").trim(); if (byId.has(t)) return t; const l = t.toLowerCase(); if (lower.has(l)) return lower.get(l); const hit = VAULT.find(f => f.t.toLowerCase().startsWith(l)) || VAULT.find(f => f.t.toLowerCase().includes(l)); return hit ? hit.t : null; }
+function search(query, limit) {
+  const toks = String(query || "").toLowerCase().split(/[^a-z0-9$.-]+/).filter(w => w.length > 1);
+  if (!toks.length) return [];
+  return VAULT.map(f => {
+    const tl = f.t.toLowerCase(), meta = JSON.stringify(f.fm).toLowerCase(), body = f.md.toLowerCase();
+    let sc = 0; toks.forEach(w => { if (tl.includes(w)) sc += 6; if (meta.includes(w)) sc += 2; sc += Math.min(5, body.split(w).length - 1); });
+    return {f, sc};
+  }).filter(x => x.sc > 0).sort((a, b) => b.sc - a.sc).slice(0, limit || 8).map(({f}) => {
+    const i = f.md.toLowerCase().indexOf(toks[0]); const snip = f.md.slice(Math.max(0, i - 60), i + 140).replace(/\s+/g, " ");
+    return {title: f.t, type: f.fm.type, department: f.fm.department, status: f.fm.status, summary: f.s, snippet: snip};
+  });
+}
+function addTrace(trace, kind, label, id) {
+  const c = document.createElement("span");
+  if (kind === "search") { c.className = "tc s"; c.innerHTML = `<i>search</i>${esc(label)}`; }
+  else { c.className = "tc"; c.dataset.t = id; c.innerHTML = `<i>${trace.querySelectorAll(".tc:not(.s)").length + 1}</i>${esc(id)}${kind === "links" ? " <i>links</i>" : ""}`; c.onclick = () => { openNote(id); focusNode(id); }; }
+  trace.appendChild(c); trace.style.display = "block";
+}
+function makeTools(ui) {
+  return [
+    {name: "search_notes", description: "Full-text search over all notes. Returns up to 8 matches with title, type, department, status, summary and a snippet.", inputSchema: {type: "object", properties: {query: {type: "string", description: "Words to search for"}, limit: {type: "integer"}}, required: ["query"]},
+      execute: async ({query, limit}) => { addTrace(ui.trace, "search", query); ui.status(`Searching "${query}"`); return {results: search(query, Math.min(limit || 8, 12))}; }},
+    {name: "get_note", description: "Read one note in full: frontmatter and markdown body. Use the exact title from the index.", inputSchema: {type: "object", properties: {title: {type: "string"}}, required: ["title"]},
+      execute: async ({title}) => { const t = resolveTitle(title); if (!t) throw new Error("No note titled " + title + ". Use search_notes."); const f = byId.get(t); lightNode(t); addTrace(ui.trace, "note", null, t); ui.status("Reading " + t); return {title: t, frontmatter: f.fm, markdown: f.md.slice(0, 7000)}; }},
+    {name: "get_links", description: "List a note's outgoing links and backlinks with each linked note's type, department and status.", inputSchema: {type: "object", properties: {title: {type: "string"}}, required: ["title"]},
+      execute: async ({title}) => { const t = resolveTitle(title); if (!t) throw new Error("No note titled " + title + ". Use search_notes."); lightNode(t); addTrace(ui.trace, "links", null, t); ui.status("Following links from " + t);
+        const d = x => ({title: x, type: byId.get(x).fm.type, department: byId.get(x).fm.department, status: byId.get(x).fm.status});
+        return {title: t, links_out: byId.get(t).out.filter(x => byId.has(x)).map(d), linked_from: VAULT.filter(f => f.out.includes(t)).map(f => d(f.t))}; }}
+  ];
+}
+function scrollChat() { (window.innerWidth <= 900 ? null : chat)?.scrollTo({top: chat.scrollHeight}); }
+async function ask(q) {
+  if (!sample || busy || !q.trim()) return;
+  busy = true; inp.value = ""; send.textContent = "Stop"; send.classList.add("stop"); send.disabled = false;
+  sugg.querySelectorAll("button").forEach(b => b.disabled = true);
+  clearLit();
+  const u = document.createElement("div"); u.className = "msg u"; u.innerHTML = `<div>${esc(q)}</div>`; chat.appendChild(u);
+  const a = document.createElement("div"); a.className = "msg a";
+  a.innerHTML = `<div class="body md wait">Thinking...</div><div class="status"><span class="spin"></span><span class="st">Planning which notes to read</span></div><div class="trace" style="display:none"><span class="lab">Notes read:</span></div>`;
+  chat.appendChild(a); scrollChat();
+  const body = a.querySelector(".body"), st = a.querySelector(".st"), trace = a.querySelector(".trace");
+  const ui = {trace, status: s => { st.textContent = s; }};
+  const msgs = history.length ? [{role: "user", content: SYS + "\n\nQuestion: " + history[0].content}, ...history.slice(1), {role: "user", content: q}] : [{role: "user", content: SYS + "\n\nQuestion: " + q}];
+  let raf = 0, latest = "";
+  ctrl = new AbortController();
+  try {
+    const res = await sample(msgs, {tools: makeTools(ui), signal: ctrl.signal, modelTier: "default", cache: false,
+      onText: ({text}) => { latest = text; if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (latest && latest !== "Thinking...") { body.classList.remove("wait"); body.innerHTML = renderMD(latest); scrollChat(); } }); }});
+    latest = res.text || latest;
+    body.classList.remove("wait"); body.innerHTML = renderMD(latest || "(No answer returned.)");
+    history.push({role: "user", content: q}, {role: "assistant", content: latest || "(no answer)"});
+    a.querySelector(".status").remove();
+    if (!trace.querySelector(".tc:not(.s)")) { trace.style.display = "block"; trace.insertAdjacentHTML("beforeend", `<span class="lab">none</span>`); }
+  } catch (e) {
+    a.querySelector(".status")?.remove();
+    const code = e && e.code;
+    if (code === "not_granted") { setUnavailable("Claude access was not granted for this page, so Ask the graph is off. The graph, notes and insights still work."); body.textContent = "Not granted."; }
+    else if (e && e.name === "AbortError" || code === "aborted") { body.classList.remove("wait"); body.innerHTML = renderMD((e.text || latest || "") + "\n\n*Stopped.*"); }
+    else if (code === "rate_limited") { body.textContent = "Claude is rate limited right now. Please wait a minute and try again."; }
+    else { body.textContent = "Something went wrong: " + ((e && e.message) || e); if (e && e.text) body.innerHTML = renderMD(e.text); }
+  } finally {
+    busy = false; ctrl = null; send.textContent = "Ask"; send.classList.remove("stop");
+    if (sample) { send.disabled = false; sugg.querySelectorAll("button").forEach(b => b.disabled = false); }
+    scrollChat();
+  }
+}
+function setUnavailable(msg) {
+  sample = null;
+  notice.innerHTML = `<div class="notice"><b>Q&amp;A is not available in this viewer.</b><br>${esc(msg)}</div>`;
+  inp.disabled = true; inp.placeholder = "Q&A unavailable here"; send.disabled = true;
+  sugg.querySelectorAll("button").forEach(b => b.disabled = true);
+}
+send.onclick = () => { if (busy && ctrl) ctrl.abort(); else ask(inp.value); };
+inp.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(inp.value); } });
+sugg.addEventListener("click", e => { const b = e.target.closest("button"); if (b && !b.disabled) ask(b.textContent); });
+(async () => {
+  try { sample = (window.claude && typeof window.claude.use === "function") ? await window.claude.use("sample") : null; } catch (e) { sample = null; }
+  if (!sample) { setUnavailable("Open this page in Claude to ask questions. Everything else on the page, including the graph, notes and insights, keeps working."); return; }
+  inp.disabled = false; send.disabled = false; inp.placeholder = "Ask about projects, people, risks...";
+  sugg.querySelectorAll("button").forEach(b => b.disabled = false);
+})();
+
+openNote("Acme HQ"); showTab("ask");
+setTimeout(() => fitView(500), 1600); setTimeout(() => fitView(700), 4500);
+})();
+</script>
+</body>
+</html>
